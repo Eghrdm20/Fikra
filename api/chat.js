@@ -33,10 +33,10 @@ function buildPrompt(hist, round) {
     '{"turns":[{"who":0,"text":"..."}],"ask":true,"plan":[]}\n\n' +
     'القواعد:\n' +
     '- هذا حوار حقيقي وليس محاضرة. لا تعطِ الحل النهائي قبل أن تعرف المعلومات المهمة الناقصة (مثل: المبالغ، المدة، ما جرّبه الزائر، البلد، نوع الجهاز، من الطرف الآخر، مدى الاستعجال).\n' +
-    '- إن كانت هناك معلومات ناقصة: اجعل ask=true، وليطرح موظف واحد فقط (الأنسب لموضوع المشكلة) سؤالاً واحداً فقط، محدداً وواضحاً، ويكون هذا السؤال آخر دور في الجولة. ممنوع منعاً باتاً طرح أكثر من سؤال واحد في الجولة كلها، وممنوع أن يتضمن أي دور آخر علامة استفهام. يجوز لموظف آخر قبله تعليق قصير يبين فهمه لما قاله الزائر. من 1 إلى 3 أدوار، كل دور جملة أو جملتان.\n' +
+    '- إن كانت هناك معلومات ناقصة: اجعل ask=true، وليطرح موظف واحد فقط (الأنسب لموضوع المشكلة) سؤالاً واحداً فقط، محدداً وواضحاً، ويكون هذا السؤال آخر دور في الجولة. ممنوع منعاً باتاً طرح أكثر من سؤال واحد في الجولة كلها، وممنوع أن يتضمن أي دور آخر علامة استفهام. يجوز لموظف آخر قبله تعليق قصير يبين فهمه لما قاله الزائر. من 1 إلى 3 أدوار، كل دور جملة واحدة قصيرة (أقل من 25 كلمة).\n' +
     '- بعد كل جواب من الزائر: علّقوا على جوابه بالتحديد، ولا تكرروا سؤالاً سبق أن أجاب عنه، واسألوا سؤالاً تالياً فقط إن بقي نقص حقيقي.\n' +
     '- الجولة الأولى: سارة (0) ترحب وتعيد صياغة المشكلة، وأحمد (1) يحلل، ثم يطرح المختص المناسب سؤالاً واحداً فقط.\n' +
-    '- عندما تكفي المعلومات (عادة بعد جولتين أو ثلاث): اجعل ask=false، وليعطِ المختصون المناسبون نصائح عملية مفصلة على حسب ما قاله الزائر بالضبط، وتكون نورة (6) آخر من يتكلم وتلخص القرار، وضع في plan ثلاث خطوات عملية قصيرة.' +
+    '- عندما تكفي المعلومات (عادة بعد جولتين أو ثلاث): اجعل ask=false، وليعطِ المختصون المناسبون نصائح عملية محددة ومختصرة على حسب ما قاله الزائر بالضبط، وتكون نورة (6) آخر من يتكلم وتلخص القرار، وضع في plan ثلاث خطوات عملية قصيرة.' +
     (round >= 4 ? '\n- هذه الجولة الأخيرة: يجب أن تكون ask=false.' : '') +
     '\n- في المسائل القانونية أو المالية أو الصحية وضّحوا أنه إرشاد عام وأن عليه استشارة مختص في بلده.\n' +
     '- إذا ظهر في كلام الزائر خطر على حياته أو سلامته فيتكلم يوسف (5) بعناية ويشجعه على التواصل فوراً مع الطوارئ أو شخص يثق به.\n' +
@@ -58,20 +58,29 @@ function clean(body) {
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
+let TC; // إعداد التفكير الذي نجح (يُكتشف مرة واحدة)
+const TCS = [{ thinkingBudget: 0 }, { thinkingLevel: 'minimal' }, null];
+
 async function callGemini(prompt) {
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2000, temperature: 0.8 },
-    }),
-  });
-  if (!r.ok) throw new Error('upstream ' + r.status);
-  const data = await r.json();
-  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-  const text = parts.map((p) => p.text || '').join('').replace(/```json|```/g, '').trim();
-  return JSON.parse(text);
+  const list = TC !== undefined ? [TC] : TCS;
+  let lastErr = new Error('no config');
+  for (const tc of list) {
+    const gc = { responseMimeType: 'application/json', maxOutputTokens: 900, temperature: 0.8 };
+    if (tc) gc.thinkingConfig = tc;
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gc }),
+    });
+    if (r.status === 400 && TC === undefined) { lastErr = new Error('upstream 400'); continue; }
+    if (!r.ok) throw new Error('upstream ' + r.status);
+    TC = tc;
+    const data = await r.json();
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const text = parts.map((p) => p.text || '').join('').replace(/```json|```/g, '').trim();
+    return JSON.parse(text);
+  }
+  throw lastErr;
 }
 
 // نتأكد أن الرد بالشكل المتوقع حتى لا ينهار الحوار في الصفحة
