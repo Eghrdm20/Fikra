@@ -1,4 +1,4 @@
-// api/chat.js — دالة خادم لـ Vercel. المفتاح يبقى هنا ولا يصل إلى المتصفح أبداً.
+// api/chat.js — دالة خادم لـ Vercel تستخدم Google Gemini. المفتاح يبقى هنا ولا يصل إلى المتصفح أبداً.
 const TEAM = [
   '0: سارة - الاستقبال',
   '1: أحمد - تحليل المشكلات',
@@ -56,37 +56,75 @@ function clean(body) {
   return { hist, round };
 }
 
+const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+
+async function callGemini(prompt) {
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2000, temperature: 0.8 },
+    }),
+  });
+  if (!r.ok) throw new Error('upstream ' + r.status);
+  const data = await r.json();
+  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+  const text = parts.map((p) => p.text || '').join('').replace(/```json|```/g, '').trim();
+  return JSON.parse(text);
+}
+
+// نتأكد أن الرد بالشكل المتوقع حتى لا ينهار الحوار في الصفحة
+function normalize(o) {
+  if (!o || !Array.isArray(o.turns)) return null;
+  const turns = o.turns
+    .map((t) => ({ who: parseInt(t && t.who, 10), text: String((t && t.text) || '').trim() }))
+    .filter((t) => t.who >= 0 && t.who <= 6 && t.text);
+  if (!turns.length) return null;
+  const plan = Array.isArray(o.plan) ? o.plan.map(String).filter(Boolean).slice(0, 5) : [];
+  return { turns, ask: o.ask === true, plan };
+}
+
 module.exports = async function handler(req, res) {
+  // تشخيص: افتح /api/chat?test=1 في المتصفح لترى سبب العطل (لا يظهر المفتاح)
+  if (req.method === 'GET' && req.query && req.query.test) {
+    const ip0 = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+    if (limited(ip0)) return res.status(429).json({ error: 'rate_limited' });
+    const info = { model: MODEL, hasKey: !!process.env.GEMINI_API_KEY };
+    if (info.hasKey) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'قل مرحباً' }] }] }),
+        });
+        info.status = r.status;
+        info.body = (await r.text()).slice(0, 400);
+      } catch (e) {
+        info.fetchError = String(e && e.message);
+      }
+    }
+    return res.status(200).json(info);
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
   const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
   if (limited(ip)) return res.status(429).json({ error: 'rate_limited' });
 
   const input = clean(req.body);
   if (!input) return res.status(400).json({ error: 'bad_request' });
-  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: 'no_key' });
+  if (!process.env.GEMINI_API_KEY) return res.status(500).json({ error: 'no_key' });
 
-  try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-sonnet-5-5',
-        max_tokens: 900,
-        messages: [{ role: 'user', content: buildPrompt(input.hist, input.round) }],
-      }),
-    });
-    if (!r.ok) return res.status(502).json({ error: 'upstream' });
-    const data = await r.json();
-    const text = (data.content || []).map((c) => c.text || '').join('').replace(/```json|```/g, '').trim();
-    const out = JSON.parse(text);
-    if (!out || !Array.isArray(out.turns)) return res.status(502).json({ error: 'format' });
-    res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json(out);
-  } catch (e) {
-    return res.status(502).json({ error: 'failed' });
+  const prompt = buildPrompt(input.hist, input.round);
+  for (let attempt = 0; attempt < 2; attempt++) { // محاولة ثانية إن جاء الرد بشكل خاطئ
+    try {
+      const out = normalize(await callGemini(prompt));
+      if (out) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(out);
+      }
+    } catch (e) {
+      console.error(String(e && e.message));
+    }
   }
+  return res.status(502).json({ error: 'failed' });
 };
