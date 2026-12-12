@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>شركة حلول – مكتب افتراضي ثلاثي الأبعاد</title>
+<meta name="claude:search" content="مكتب شركة افتراضي ثلاثي الأبعاد فيه سبعة موظفين بأسمائهم ومهامهم. يكتب الزائر مشكلته فيدخل إلى القاعة، ويجتمع به الفريق حول طاولة ويقترحون خطة حل. يشبه محاكاة مكتب أو لعبة إدارة شركة.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14212b;--panel:#1b2f3bee;--ink:#f1ece2;--mute:#9db3bd;--acc:#f2b84b;--line:#35505d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--panel:#f4f7f8ee;--ink:#14212b;--mute:#4d6672;--line:#b9c9d0}}
+:root[data-theme="light"]{--panel:#f4f7f8ee;--ink:#14212b;--mute:#4d6672;--line:#b9c9d0}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);font-family:Cairo,Tahoma,sans-serif;color:var(--ink);overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#ui{position:fixed;inset:auto 0 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;max-width:640px;margin:0 auto;pointer-events:none}
+#log{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-height:34vh;overflow-y:auto;font-size:15px;line-height:1.7;pointer-events:auto}
+.m{margin:4px 0}.m b{margin-inline-end:6px}
+#row{display:flex;gap:8px;pointer-events:auto}
+#q{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+#go{font:inherit;font-weight:700;padding:10px 18px;border-radius:10px;border:0;background:var(--acc);color:#14212b;cursor:pointer}
+#go:disabled{opacity:.5}
+#q:focus-visible,#go:focus-visible,.chip:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#chips{display:flex;gap:6px;flex-wrap:wrap;pointer-events:auto}
+.chip{font:inherit;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+#title{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));inset-inline:0;text-align:center;font-weight:700;font-size:20px;pointer-events:none;text-shadow:0 1px 6px #000a;color:#f1ece2}
+#title small{display:block;font-weight:400;font-size:13px;color:#cfdde3}
+</style>
+</head>
+<body>
+<div id="title">شركة حلول<small>اكتب مشكلتك وسيناقشها الفريق معك</div>
+<div id="ui">
+  <div id="log" aria-live="polite"></div>
+  <div id="chips"></div>
+  <div id="row"><input id="q" placeholder="اكتب مشكلتك هنا…" autocomplete="off"><button id="go">أرسل</button></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const E=[
+{n:'سارة',r:'الاستقبال',c:0xe0707a},
+{n:'أحمد',r:'تحليل المشكلات',c:0x5fb0e0},
+{n:'خالد',r:'الدعم التقني',c:0x6ccf9a},
+{n:'مريم',r:'المستشارة المالية',c:0xf2b84b},
+{n:'ليلى',r:'المستشارة القانونية',c:0xb48be0},
+{n:'يوسف',r:'الدعم النفسي والاجتماعي',c:0x7fd3d0},
+{n:'نورة',r:'مديرة الاجتماع',c:0xf08a4b}];
+const CAT={
+tech:{re:/كمبيوتر|حاسوب|جهاز|هاتف|جوال|انترنت|إنترنت|تطبيق|برنامج|موقع|حساب|كلمة السر|واي فاي|شبكة|لا يعمل|بطيء|لابتوب/,name:'مشكلة تقنية',who:2,adv:'أعد تشغيل الجهاز وافحص الاتصال بالشبكة، ثم حدّث التطبيق أو البرنامج. إن استمر الخطأ فسأفحصه عن بُعد.',sup:[1,'المشكلة تبدو في الجهاز أو الاتصال، وليست في طريقة استخدامك.'],plan:['إعادة التشغيل وفحص الشبكة اليوم','تحديث البرنامج ومسح الذاكرة المؤقتة','خالد يتابع معك إن استمر العطل']},
+money:{re:/مال|فلوس|دين|ديون|راتب|قرض|فاتورة|ميزانية|مصروف|ادخار|بنك|غلاء|أسعار/,name:'مشكلة مالية',who:3,adv:'اكتب دخلك ومصروفاتك الثابتة، ورتّب الديون من الأعلى فائدة إلى الأقل، وخصّص نسبة صغيرة ثابتة للادخار.',sup:[4,'قبل أي اتفاق سداد، اطلب العقد مكتوباً واقرأ بنود التأخير.'],plan:['حصر الدخل والمصروفات هذا الأسبوع','سداد الدين الأعلى كلفة أولاً','ميزانية شهرية بسيطة نراجعها بعد شهر']},
+law:{re:/عقد|قانون|محكمة|حقوق|شكوى|قضية|مؤجر|إيجار|فصل|تعويض|ظلم|محامي/,name:'مشكلة قانونية',who:4,adv:'احتفظ بكل الأوراق والرسائل كدليل، ولا توقّع على شيء قبل مراجعته. الخطوة الأولى إنذار مكتوب قبل أي إجراء رسمي.',sup:[1,'سأرتب لك الوقائع بتسلسل زمني يسهّل عرض قضيتك.'],plan:['جمع المستندات وترتيبها زمنياً','إرسال إنذار أو مطالبة مكتوبة','عرض الملف على مختص في بلدك قبل التصعيد']},
+soul:{re:/حزين|حزن|قلق|خوف|ضغط|توتر|اكتئاب|وحيد|خلاف|زوج|زوجة|أسرة|اسرة|صديق|أمي|أبي|أولاد|طلاق|تعب|نوم|غضب/,name:'مشكلة نفسية أو اجتماعية',who:5,adv:'ما تشعر به مفهوم ويمكن تجاوزه. ابدأ بخطوة صغيرة اليوم: تحدّث مع شخص تثق به، ونظّم نومك، وخصّص وقتاً للراحة.',sup:[0,'نحن هنا لنسمعك بلا استعجال، وبابنا مفتوح متى احتجت.'],plan:['حديث هادئ مع شخص قريب هذا الأسبوع','روتين نوم وراحة ثابت','إن زاد الثقل فاستشر مختصاً نفسياً']},
+gen:{re:/.*/,name:'مشكلة عامة',who:1,adv:'سأقسّم المشكلة إلى أجزاء: ما السبب؟ وما المطلوب؟ وما العائق؟ بعدها نختار أبسط حل يمكن تنفيذه اليوم.',sup:[2,'أخبرني إن كان فيها جانب تقني وسأتولاه فوراً.'],plan:['تحديد السبب الحقيقي بدقة','اختيار أبسط حل ممكن وتنفيذه','المراجعة بعد أسبوع وتعديل الخطة']}};
+
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x14212b);S.fog=new THREE.Fog(0x14212b,28,55);
+const cam=new THREE.PerspectiveCamera(50,1,.1,100);
+let th=0,ph=.95,rad=21;
+function setCam(){cam.position.set(rad*Math.sin(th)*Math.sin(ph),rad*Math.cos(ph),rad*Math.cos(th)*Math.sin(ph));cam.lookAt(0,.8,0)}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h);cam.aspect=w/h;rad=w<700?27:21;setCam();cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+S.add(new THREE.AmbientLight(0xbcd0d8,.65));
+const sun=new THREE.DirectionalLight(0xfff0d0,.7);sun.position.set(6,14,8);S.add(sun);
+const lamp=new THREE.PointLight(0xf2b84b,.8,14);lamp.position.set(0,4.5,0);S.add(lamp);
+
+const M=(c)=>new THREE.MeshLambertMaterial({color:c});
+function box(w,h,d,c,x,y,z,p){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);(p||S).add(m);return m}
+box(22,.3,15,0x2c4a52,0,-.15,0);
+box(22,3.4,.3,0x3b5c66,0,1.7,-7.5);
+box(.3,3.4,15,0x33545e,-11,1.7,0);
+box(7,.02,5,0x1f353d,0,.01,0);
+// window
+box(5,1.6,.1,0x7fb7d6,5,2,-7.3);
+// door gap marker
+box(3,.04,1.2,0x8a6a45,0,.02,7.2);
+// reception counter
+box(3.4,1.1,.9,0x8a6a45,-7.5,.55,5.6);box(3.4,.1,1,0xb98a5a,-7.5,1.12,5.6);
+// plant
+box(.6,.6,.6,0x5a4a3a,9.5,.3,5);const leaf=new THREE.Mesh(new THREE.SphereGeometry(.7,10,8),M(0x4c9a62));leaf.position.set(9.5,1.2,5);S.add(leaf);
+// meeting table
+const tb=new THREE.Mesh(new THREE.CylinderGeometry(2,2,.14,32),M(0xb98a5a));tb.position.y=.85;S.add(tb);
+const st=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,.85,16),M(0x6b4f33));st.position.y=.42;S.add(st);
+
+function label(t1,t2){const c=document.createElement('canvas');c.width=320;c.height=110;const x=c.getContext('2d');
+x.fillStyle='rgba(20,33,43,.82)';x.beginPath();x.roundRect(4,4,312,102,18);x.fill();
+x.textAlign='center';x.fillStyle='#f1ece2';x.font='700 44px Cairo,Tahoma,sans-serif';x.fillText(t1,160,52);
+x.fillStyle='#f2b84b';x.font='24px Cairo,Tahoma,sans-serif';x.fillText(t2,160,90);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true}));s.scale.set(3,1.03,1);s.position.y=2.5;return s}
+function person(col,n,r,o){o=o||{};const sk=o.sk||0xe8c3a0,hc=o.h||0x2a2018,pc=o.p||0x2b3440;
+const g=new THREE.Group(),rig=new THREE.Group();g.add(rig);
+const bx=(w,h,d,c,x,y,z,par)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);par.add(m);return m};
+const pv=(x,y,z,par)=>{const q=new THREE.Group();q.position.set(x,y,z);par.add(q);return q};
+bx(.46,.2,.26,pc,0,.98,0,rig);bx(.5,.6,.28,col,0,1.3,0,rig);bx(.14,.1,.14,sk,0,1.65,0,rig);
+const head=pv(0,1.82,0,rig);
+const hm=new THREE.Mesh(new THREE.SphereGeometry(.17,16,12),M(sk));hm.scale.set(.95,1.1,1);head.add(hm);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.185,16,12,0,Math.PI*2,0,Math.PI*.55),M(hc));hair.position.set(0,.02,-.01);hair.scale.set(1,1.08,1.05);hair.rotation.x=-.25;head.add(hair);
+if(o.f)bx(.34,.42,.1,hc,0,-.1,-.13,head);
+[-.065,.065].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.02,8,6),M(0x111111));e.position.set(x,.02,.16);head.add(e)});
+const leg=x=>{const h=pv(x,.92,0,rig);bx(.2,.45,.22,pc,0,-.225,0,h);const k=pv(0,-.45,0,h);bx(.17,.43,.18,pc,0,-.215,0,k);bx(.2,.08,.32,0x1a1a1a,0,-.46,.07,k);return [h,k]};
+const [hl,kl]=leg(-.13),[hr,kr]=leg(.13);
+const arm=x=>{const s=pv(x,1.55,0,rig);bx(.13,.3,.13,col,0,-.15,0,s);const e=pv(0,-.3,0,s);bx(.11,.28,.11,sk,0,-.14,0,e);const hd=new THREE.Mesh(new THREE.SphereGeometry(.06,8,6),M(sk));hd.position.y=-.3;e.add(hd);return [s,e]};
+const [sl,el]=arm(-.33),[sr,er]=arm(.33);
+const lb=label(n,r);g.add(lb);
+g.userData={tx:0,tz:0,done:true,lb,k:0,sitOK:false,face:null,P:{hl,hr,kl,kr,sl,sr,el,er,rig,head}};S.add(g);return g}
+function go(p,x,z,s,f){const u=p.userData;u.tx=x;u.tz=z;u.done=false;u.sitOK=!!s;u.face=f==null?null:f}
+function chair(x,z,ry){const c=new THREE.Group();c.position.set(x,0,z);c.rotation.y=ry;
+const mk=(w,h,d,col,px,py,pz)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(col));m.position.set(px,py,pz);c.add(m)};
+mk(.55,.08,.55,0x2d3b46,0,.46,0);mk(.55,.6,.07,0x2d3b46,0,.82,-.27);mk(.07,.42,.07,0x555a60,0,.21,0);mk(.6,.04,.08,0x555a60,0,.03,0);mk(.08,.04,.6,0x555a60,0,.03,0);S.add(c)}
+const LOOK=[{f:1,sk:0xf0cfae,h:0x4a2c1a},{sk:0xd9a87f,h:0x1e1612},{sk:0xb98260,h:0x15110e,p:0x3a3f4a},{f:1,sk:0xe0b48c,h:0x2a1b12},{f:1,sk:0xc99a73,h:0x1e1612},{sk:0xe8c3a0,h:0x5a3a22,p:0x4a4238},{f:1,sk:0xd2a07a,h:0x241a14}];
+const staff=[];chair(0,2.8,Math.PI);
+E.forEach((e,i)=>{
+ const dx=-7.8+i*2.6,dz=-5.4;
+ box(2,.1,1.1,0xb98a5a,dx,.8,dz);box(.1,.75,1,0x6b4f33,dx-.9,.4,dz);box(.1,.75,1,0x6b4f33,dx+.9,.4,dz);
+ box(.7,.45,.06,0x0e1a21,dx,1.2,dz-.3);
+ const a=(i-3)*.5,sx=2.6*Math.sin(a),sz=-2.6*Math.cos(a),fa=Math.atan2(-sx,-sz);
+ chair(dx,dz+1,Math.PI);chair(sx,sz,fa);
+ const p=person(e.c,e.n,e.r,LOOK[i]);p.position.set(dx,0,dz+1);p.rotation.y=Math.PI;
+ Object.assign(p.userData,{hx:dx,hz:dz+1,sx,sz,fa,k:1,sitOK:true,face:Math.PI,tx:dx,tz:dz+1});staff.push(p)});
+
+function say(name,txt,col){const d=document.createElement('div');d.className='m';const b=document.createElement('b');b.textContent=name+':';b.style.color=col;d.append(b,txt);const L=document.getElementById('log');L.append(d);L.scrollTop=L.scrollHeight}
+const hex=c=>'#'+c.toString(16).padStart(6,'0');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function arrive(l){while(l.some(p=>!p.userData.done))await wait(100)}
+let talker=null;
+function speak(i,txt){talker=staff[i];say(E[i].n,txt,hex(E[i].c));return wait(Math.min(5200,1800+txt.length*38)).then(()=>{talker=null})}
+
+let client=null,phase='idle',waitUser=null,hist=[];
+function setPhase(p){phase=p;document.getElementById('go').disabled=(p==='working');
+ document.getElementById('chips').style.display=(p==='idle')?'flex':'none';
+ document.getElementById('q').placeholder=p==='waiting'?'أجب على سؤال الفريق…':'اكتب مشكلتك هنا…'}
+async function think(round){try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hist,round})});if(!r.ok)return null;return await r.json()}catch(e){return null}}
+
+async function start(first){
+ setPhase('working');hist=[{who:'v',text:first}];say('أنت',first,'#f1ece2');
+ client=person(0x7a8fa3,'الزائر','صاحب المشكلة',{sk:0xc99a73,h:0x2a2018,p:0x3b3b3b});client.position.set(0,0,9);client.rotation.y=Math.PI;S.add(client);
+ go(client,0,2.8,true,Math.PI);await arrive([client]);
+ staff.forEach((p,i)=>setTimeout(()=>go(p,p.userData.sx,p.userData.sz,true,p.userData.fa),i*350));
+ await wait(600);await arrive(staff);await wait(300);
+ let round=0;
+ while(true){
+  round++;
+  const note=document.createElement('div');note.className='m';note.style.color='var(--mute)';note.textContent='الفريق يفكر…';
+  document.getElementById('log').append(note);document.getElementById('log').scrollTop=1e6;
+  const r=await think(round);note.remove();
+  if(!r||!Array.isArray(r.turns)||!r.turns.length){say('سارة','تعذر الاتصال بالذكاء الاصطناعي الآن. أعد المحاولة بعد قليل.',hex(E[0].c));break}
+  for(const t of r.turns){const i=+t.who;if(i>=0&&i<7&&t.text){let tx=String(t.text);if(r.ask){const k=tx.indexOf('؟');if(k>=0)tx=tx.slice(0,k+1)}hist.push({who:i,text:tx});await speak(i,tx);if(r.ask&&tx.includes('؟'))break}}
+  if(r.ask&&round<5){
+   setPhase('waiting');document.getElementById('q').focus();
+   const a=await new Promise(res=>{waitUser=res});
+   setPhase('working');say('أنت',a,'#f1ece2');hist.push({who:'v',text:a});continue}
+  if(Array.isArray(r.plan)&&r.plan.length){const pt='خطتنا لك: '+r.plan.map((s,j)=>(j+1)+') '+s).join('، ');hist.push({who:6,text:pt});await speak(6,pt)}
+  say('الزائر','شكراً لكم، الآن أعرف ماذا أفعل.','#d9d3c4');await wait(1400);break}
+ go(client,0,9.5);staff.forEach(p=>go(p,p.userData.hx,p.userData.hz,true,Math.PI));
+ await arrive([client]);S.remove(client);client=null;await arrive(staff);
+
+ setPhase('idle');
+ say('سارة','هل لديك مشكلة أخرى؟ نحن في الخدمة.',hex(E[0].c));
+}
+
+const clock=new THREE.Clock();
+const lerp=(a,b,k)=>a+(b-a)*k;
+function ang(p,w,r){const df=((w-p.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;p.rotation.y+=df*r}
+function step(p,dt,t){const u=p.userData,dx=u.tx-p.position.x,dz=u.tz-p.position.z,d=Math.hypot(dx,dz);let mv=false;
+ if(d>.06){mv=true;u.done=false;const v=Math.min(d,3.2*dt);p.position.x+=dx/d*v;p.position.z+=dz/d*v;ang(p,Math.atan2(dx,dz),Math.min(1,dt*10))}
+ else{u.done=true;if(u.face!=null)ang(p,u.face,Math.min(1,dt*6))}
+ u.k+=(((!mv&&u.sitOK)?1:0)-u.k)*Math.min(1,dt*7);
+ const k=u.k,P=u.P,sw=mv?Math.sin(t*9)*.55:0,talk=p===talker&&!mv;
+ P.hl.rotation.x=lerp(sw,-1.5708,k);P.hr.rotation.x=lerp(-sw,-1.5708,k);
+ P.kl.rotation.x=lerp(Math.max(0,-sw)*.9,1.5708,k);P.kr.rotation.x=lerp(Math.max(0,sw)*.9,1.5708,k);
+ P.sl.rotation.x=lerp(-sw*.8,-.9,k);P.sr.rotation.x=lerp(sw*.8,-.9,k);
+ P.el.rotation.x=lerp(-.1,-.8,k);P.er.rotation.x=lerp(-.1,-.8,k)+(talk?Math.sin(t*6)*.35:0);
+ P.rig.position.y=-.43*k;P.head.rotation.x=talk?Math.sin(t*7)*.06:0}
+function loop(){const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+ staff.forEach(p=>{step(p,dt,t);const s=p===talker?1.25:1,L=p.userData.lb;L.scale.x+=(3*s-L.scale.x)*.2;L.scale.y=L.scale.x*.343});
+ if(client)step(client,dt,t);R.render(S,cam);requestAnimationFrame(loop)}
+loop();
+
+// drag to rotate
+let dn=false,lx=0,ly=0;const cv=R.domElement;
+cv.addEventListener('pointerdown',e=>{dn=true;lx=e.clientX;ly=e.clientY});
+addEventListener('pointerup',()=>dn=false);
+addEventListener('pointermove',e=>{if(!dn)return;th-=(e.clientX-lx)*.006;ph=Math.max(.35,Math.min(1.35,ph-(e.clientY-ly)*.005));lx=e.clientX;ly=e.clientY;setCam()});
+
+// UI
+const q=document.getElementById('q'),go1=document.getElementById('go');
+function send(){const v=q.value.trim();if(!v)return;if(phase==='idle'){q.value='';start(v)}else if(phase==='waiting'){q.value='';const f=waitUser;waitUser=null;f(v)}}
+go1.onclick=send;q.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+['جهازي لا يعمل بشكل صحيح','عليّ ديون ولا أستطيع السداد','المؤجر يرفض إرجاع التأمين','أشعر بضغط وقلق كبير'].forEach(t=>{const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=()=>{q.value=t;send()};document.getElementById('chips').append(b)});
+say('سارة','مرحباً بك في شركة حلول. اكتب مشكلتك وسيجتمع بك الفريق، وسنسألك عما نحتاج معرفته. اسحب المشهد لتدويره.',hex(E[0].c));
+</script>
+</body>
+</html>
